@@ -18,9 +18,24 @@ from . import models as _models  # noqa: F401  # Ensure metadata is registered b
 from app.core.settings import get_settings
 
 
+def _normalize_database_url(database_url: str) -> str:
+    """Pin bare PostgreSQL URLs to the installed psycopg2 driver.
+
+    SQLAlchemy 2.1 resolves a bare ``postgresql://`` URL to psycopg (v3), but
+    this project ships ``psycopg2-binary``. Railway and Heroku-style URLs use
+    ``postgres://`` or ``postgresql://`` without a driver suffix, so rewrite
+    those to ``postgresql+psycopg2://``. URLs that already name a driver and
+    non-PostgreSQL URLs (e.g. SQLite) are returned unchanged.
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if database_url.startswith(prefix):
+            return "postgresql+psycopg2://" + database_url[len(prefix):]
+    return database_url
+
+
 def _create_engine() -> Engine:
     """Build the SQLAlchemy engine from environment-backed settings."""
-    database_url = get_settings().database_url
+    database_url = _normalize_database_url(get_settings().database_url)
     connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
     return create_engine(database_url, connect_args=connect_args)
 
